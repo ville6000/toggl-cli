@@ -8,8 +8,8 @@
 
 `toggl-cli config` updates that file, or creates
 `~/.config/toggl-cli/config.yaml` (under `$XDG_CONFIG_HOME` when that is set),
-readable only by you. Other commands accept `--config <file>` to read a
-different file.
+readable only by you. Every command, `config` included, accepts
+`--config <file>` to use a different file.
 
 ```yaml
 toggl:
@@ -39,6 +39,8 @@ export TOGGL_CLI_TOGGL_WORKSPACE_ID=1234567
 ```
 
 Project directory links (`projects`) can only be set in the config file.
+`config` and `projects add-path` never copy values from environment variables
+into the file, and `projects add-path` creates the file when there is none.
 
 ## Ticket numbers
 

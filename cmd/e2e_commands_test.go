@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -648,6 +649,33 @@ func TestConfigCommand_RejectsAnInvalidTimezone(t *testing.T) {
 	}
 }
 
+func TestConfigCommand_WritesTheFileNamedByTheConfigFlag(t *testing.T) {
+	setupCLITest(t, nil)
+	v := viper.New()
+
+	configFile := filepath.Join(t.TempDir(), "custom.yaml")
+	if err := os.WriteFile(configFile, []byte("toggl:\n  token: old-token\n"), 0o600); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+
+	if _, _, err := executeCommandWithInput(t, v, "new-token\n4242\n\n", "config", "--config", configFile); err != nil {
+		t.Fatalf("config --config: %v", err)
+	}
+
+	written, err := os.ReadFile(configFile) // #nosec G304 - path built from the test's own temp dir
+	if err != nil {
+		t.Fatalf("read config file: %v", err)
+	}
+	if !strings.Contains(string(written), "new-token") {
+		t.Errorf("config file missing the new token:\n%s", written)
+	}
+
+	defaultPath := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "toggl-cli", "config.yaml")
+	if _, err := os.Stat(defaultPath); err == nil {
+		t.Errorf("config wrote the default file %s instead of only the --config one", defaultPath)
+	}
+}
+
 func TestRootCommand_ReadsTheConfigFileNamedByTheConfigFlag(t *testing.T) {
 	stub := newAPIStub(t)
 	setupCLITest(t, stub)
@@ -808,6 +836,82 @@ func TestProjectsAddPathCommand_RestrictsTheConfigFile(t *testing.T) {
 	}
 
 	info, err := os.Stat(configFile)
+	if err != nil {
+		t.Fatalf("stat config file: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("config file permissions: got %#o, want 0600", perm)
+	}
+}
+
+// A token supplied through the environment is kept out of files on purpose:
+// rewriting the config must keep the file's own token.
+func TestProjectsAddPathCommand_KeepsEnvironmentValuesOutOfTheFile(t *testing.T) {
+	stub := newAPIStub(t)
+	setupCLITest(t, stub)
+	v := viper.New()
+
+	configFile := filepath.Join(t.TempDir(), "config.yaml")
+	contents := fmt.Sprintf(
+		"toggl:\n  token: file-token\n  workspace_id: %d\n  base_url: %s\n",
+		testWorkspaceID, stub.server.URL,
+	)
+	if err := os.WriteFile(configFile, []byte(contents), 0o600); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+	t.Setenv("TOGGL_CLI_TOGGL_TOKEN", "env-token")
+
+	t.Chdir(t.TempDir())
+	stub.stubProjects(api.Project{ID: 7, Name: "Alpha"})
+
+	if _, _, err := executeCommand(t, v, "projects", "add-path", "Alpha", "--config", configFile); err != nil {
+		t.Fatalf("projects add-path: %v", err)
+	}
+
+	written, err := os.ReadFile(configFile) // #nosec G304 - path built from the test's own temp dir
+	if err != nil {
+		t.Fatalf("read config file: %v", err)
+	}
+	if strings.Contains(string(written), "env-token") || !strings.Contains(string(written), "file-token") {
+		t.Errorf("config file should keep file-token and not get env-token:\n%s", written)
+	}
+}
+
+// With credentials only in the environment there is no config file or
+// directory yet; add-path creates both.
+func TestProjectsAddPathCommand_CreatesTheConfigFileWhenThereIsNone(t *testing.T) {
+	stub := newAPIStub(t)
+	setupCLITest(t, stub)
+	v := viper.New()
+
+	t.Setenv("TOGGL_CLI_TOGGL_TOKEN", "env-token")
+	t.Setenv("TOGGL_CLI_TOGGL_WORKSPACE_ID", strconv.Itoa(testWorkspaceID))
+	t.Setenv("TOGGL_CLI_TOGGL_BASE_URL", stub.server.URL)
+
+	t.Chdir(t.TempDir())
+	stub.stubProjects(api.Project{ID: 7, Name: "Alpha"})
+
+	if _, _, err := executeCommand(t, v, "projects", "add-path", "Alpha"); err != nil {
+		t.Fatalf("projects add-path: %v", err)
+	}
+
+	configPath := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "toggl-cli", "config.yaml")
+	written, err := os.ReadFile(configPath) // #nosec G304 - path built from the test's own temp dir
+	if err != nil {
+		t.Fatalf("read config file: %v", err)
+	}
+	workDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	if !strings.Contains(string(written), workDir) {
+		t.Errorf("config file missing the added path %q:\n%s", workDir, written)
+	}
+	if strings.Contains(string(written), "env-token") {
+		t.Errorf("config file got the token from the environment:\n%s", written)
+	}
+
+	info, err := os.Stat(configPath)
 	if err != nil {
 		t.Fatalf("stat config file: %v", err)
 	}
