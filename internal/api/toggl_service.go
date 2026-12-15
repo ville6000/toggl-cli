@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,65 +11,29 @@ import (
 
 // Workspaces returns the workspaces the user belongs to.
 func (c *Client) Workspaces(ctx context.Context) ([]Workspace, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, "/workspaces", nil)
+	workspaces, err := call[[]Workspace](ctx, c, http.MethodGet, "/workspaces", nil)
 	if err != nil {
 		return nil, err
 	}
 
-	var workspaces []Workspace
-	if reqErr := c.doRequest(req, &workspaces); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return workspaces, nil
+	return *workspaces, nil
 }
 
 // CurrentTimeEntry returns the running time entry. When nothing is running
 // the returned entry has a zero ID.
 func (c *Client) CurrentTimeEntry(ctx context.Context) (*TimeEntryItem, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, "/me/time_entries/current", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var entry TimeEntryItem
-	if reqErr := c.doRequest(req, &entry); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return &entry, nil
+	return call[TimeEntryItem](ctx, c, http.MethodGet, "/me/time_entries/current", nil)
 }
 
 // TimeEntry returns the user's time entry with the given ID.
 func (c *Client) TimeEntry(ctx context.Context, id int) (*TimeEntryItem, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/me/time_entries/%d", id), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var entry TimeEntryItem
-	if reqErr := c.doRequest(req, &entry); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return &entry, nil
+	return call[TimeEntryItem](ctx, c, http.MethodGet, fmt.Sprintf("/me/time_entries/%d", id), nil)
 }
 
 // CreateTimeEntry creates entry in the given workspace and returns it as
 // stored by Toggl.
 func (c *Client) CreateTimeEntry(ctx context.Context, workspaceID int, entry TimeEntry) (*TimeEntry, error) {
-	endpoint := fmt.Sprintf("/workspaces/%d/time_entries", workspaceID)
-	req, err := c.newRequest(ctx, http.MethodPost, endpoint, entry)
-	if err != nil {
-		return nil, err
-	}
-
-	var createdEntry TimeEntry
-	if reqErr := c.doRequest(req, &createdEntry); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return &createdEntry, nil
+	return call[TimeEntry](ctx, c, http.MethodPost, fmt.Sprintf("/workspaces/%d/time_entries", workspaceID), entry)
 }
 
 // NewTimeEntry returns a running time entry, started now, ready to be passed
@@ -92,34 +55,14 @@ func NewTimeEntry(description string, workspaceID, projectID int, billable bool)
 // StopTimeEntry stops the running entry entryID and returns the stopped entry.
 func (c *Client) StopTimeEntry(ctx context.Context, workspaceID int, entryID int) (*TimeEntryItem, error) {
 	endpoint := fmt.Sprintf("/workspaces/%d/time_entries/%d/stop", workspaceID, entryID)
-	req, err := c.newRequest(ctx, http.MethodPatch, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var stoppedEntry TimeEntryItem
-	if reqErr := c.doRequest(req, &stoppedEntry); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return &stoppedEntry, nil
+	return call[TimeEntryItem](ctx, c, http.MethodPatch, endpoint, nil)
 }
 
 // UpdateTimeEntry replaces the fields of entry entryID with entry and returns
 // the updated entry.
 func (c *Client) UpdateTimeEntry(ctx context.Context, workspaceID int, entryID int, entry TimeEntry) (*TimeEntryItem, error) {
 	endpoint := fmt.Sprintf("/workspaces/%d/time_entries/%d", workspaceID, entryID)
-	req, err := c.newRequest(ctx, http.MethodPut, endpoint, entry)
-	if err != nil {
-		return nil, err
-	}
-
-	var updatedEntry TimeEntryItem
-	if reqErr := c.doRequest(req, &updatedEntry); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return &updatedEntry, nil
+	return call[TimeEntryItem](ctx, c, http.MethodPut, endpoint, entry)
 }
 
 // Projects returns the projects in the workspace, from the cache when it holds
@@ -132,24 +75,18 @@ func (c *Client) Projects(ctx context.Context, workspaceID int) ([]Project, erro
 // RefreshProjects fetches the workspace's projects from the API, bypassing
 // and then updating the cache.
 func (c *Client) RefreshProjects(ctx context.Context, workspaceID int) ([]Project, error) {
-	endpoint := fmt.Sprintf("/workspaces/%d/projects", workspaceID)
-	req, err := c.newRequest(ctx, http.MethodGet, endpoint, nil)
+	projects, err := call[[]Project](ctx, c, http.MethodGet, fmt.Sprintf("/workspaces/%d/projects", workspaceID), nil)
 	if err != nil {
 		return nil, err
-	}
-
-	var projects []Project
-	if reqErr := c.doRequest(req, &projects); reqErr != nil {
-		return nil, reqErr
 	}
 
 	// The cache is best-effort: a failed write only means the next call
 	// fetches the projects again.
 	if c.Cache != nil {
-		_ = c.Cache.SaveProjects(workspaceID, projects)
+		_ = c.Cache.SaveProjects(workspaceID, *projects)
 	}
 
-	return projects, nil
+	return *projects, nil
 }
 
 // CreateProject creates an active project named name in the workspace and
@@ -157,24 +94,19 @@ func (c *Client) RefreshProjects(ctx context.Context, workspaceID int) ([]Projec
 // project, so it shows up without a refresh.
 func (c *Client) CreateProject(ctx context.Context, workspaceID int, name string) (*Project, error) {
 	endpoint := fmt.Sprintf("/workspaces/%d/projects", workspaceID)
-	req, err := c.newRequest(ctx, http.MethodPost, endpoint, NewProject{Name: name, Active: true})
+	created, err := call[Project](ctx, c, http.MethodPost, endpoint, NewProject{Name: name, Active: true})
 	if err != nil {
 		return nil, err
-	}
-
-	var created Project
-	if reqErr := c.doRequest(req, &created); reqErr != nil {
-		return nil, reqErr
 	}
 
 	// The cache is best-effort: a stale or missing one is refetched anyway.
 	if c.Cache != nil {
 		if cached, err := c.Cache.Projects(workspaceID); err == nil {
-			_ = c.Cache.SaveProjects(workspaceID, append(cached, created))
+			_ = c.Cache.SaveProjects(workspaceID, append(cached, *created))
 		}
 	}
 
-	return &created, nil
+	return created, nil
 }
 
 // projects is Projects, also reporting whether the list came from the cache
@@ -229,33 +161,27 @@ func projectIDByName(projects []Project, name string) (int, bool) {
 // TimeEntries returns the user's time entries between from and to. Either
 // bound may be nil, leaving the range to the API's default.
 func (c *Client) TimeEntries(ctx context.Context, from, to *time.Time) ([]TimeEntryItem, error) {
-	endpoint := "/me/time_entries"
-	queryParams := make([]string, 0)
 	// RFC3339 instants rather than bare dates: a bare date is interpreted as
 	// UTC by the API, which pulls in entries from the neighbouring local day.
+	query := url.Values{}
 	if from != nil {
-		queryParams = append(queryParams, "start_date="+url.QueryEscape(from.Format(time.RFC3339)))
+		query.Set("start_date", from.Format(time.RFC3339))
 	}
-
 	if to != nil {
-		queryParams = append(queryParams, "end_date="+url.QueryEscape(to.Format(time.RFC3339)))
+		query.Set("end_date", to.Format(time.RFC3339))
 	}
 
-	if len(queryParams) > 0 {
-		endpoint += "?" + strings.Join(queryParams, "&")
+	endpoint := "/me/time_entries"
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
 	}
 
-	req, err := c.newRequest(ctx, http.MethodGet, endpoint, nil)
+	timeEntries, err := call[[]TimeEntryItem](ctx, c, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	var timeEntries []TimeEntryItem
-	if reqErr := c.doRequest(req, &timeEntries); reqErr != nil {
-		return nil, reqErr
-	}
-
-	return timeEntries, nil
+	return *timeEntries, nil
 }
 
 // ProjectNames returns the workspace's project names keyed by project ID.
@@ -300,23 +226,21 @@ func hasAll(names map[int]string, ids []int) bool {
 	return true
 }
 
-func (c *Client) newRequest(ctx context.Context, method, endpoint string, body any) (*http.Request, error) {
+// call sends a request to endpoint with c's API token, body (when not nil)
+// encoded as JSON, and returns the JSON response decoded into a new T.
+func call[T any](ctx context.Context, c *Client, method, endpoint string, body any) (*T, error) {
 	req, err := newJSONRequest(ctx, method, c.BaseURL+endpoint, body)
 	if err != nil {
 		return nil, err
 	}
 
-	c.setAuthHeader(req)
+	// Toggl takes the API token as the user name, with "api_token" as password.
+	req.SetBasicAuth(c.AuthToken, "api_token")
 
-	return req, nil
-}
+	var result T
+	if err := doJSON(c.HTTPClient, req, &result); err != nil {
+		return nil, err
+	}
 
-func (c *Client) doRequest(req *http.Request, result any) error {
-	return doJSON(c.HTTPClient, req, result)
-}
-
-func (c *Client) setAuthHeader(req *http.Request) {
-	token := base64.StdEncoding.EncodeToString([]byte(c.AuthToken + ":api_token"))
-
-	req.Header.Set("Authorization", "Basic "+token)
+	return &result, nil
 }
