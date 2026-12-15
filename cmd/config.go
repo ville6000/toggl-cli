@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,9 +38,11 @@ func newConfigCmd(v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("error reading input: %w", err)
 			}
-			var workspaceID int
-			if _, err = fmt.Sscanf(strings.TrimSpace(wsLine), "%d", &workspaceID); err != nil {
-				return fmt.Errorf("invalid workspace ID: %w", err)
+			// The whole line must be the ID: Sscanf would take "42 42" or "4242x" as a valid ID.
+			workspaceID, err := strconv.Atoi(strings.TrimSpace(wsLine))
+			if err != nil || workspaceID <= 0 {
+				return fmt.Errorf("invalid workspace ID %q: it must be a positive number, as listed by 'toggl-cli workspaces'",
+					strings.TrimSpace(wsLine))
 			}
 
 			fmt.Fprintf(out, "Please enter your timezone (leave empty for system default %q): ", time.Now().Location().String())
