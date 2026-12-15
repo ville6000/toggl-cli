@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -66,14 +67,22 @@ func newHistoryCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to get history: %w", err)
 			}
 
-			projectIDs := make([]int, len(timeEntries))
-			for i, entry := range timeEntries {
-				projectIDs[i] = entry.ProjectID
+			// Entries can come from several workspaces, and each project is
+			// only listed in its own. Project IDs are unique across
+			// workspaces, so one map holds the names from all of them.
+			projectIDs := make(map[int][]int)
+			for _, entry := range timeEntries {
+				wsID := entryWorkspace(entry, workspaceID)
+				projectIDs[wsID] = append(projectIDs[wsID], entry.ProjectID)
 			}
 
-			projectsLookup, err := client.ProjectNames(ctx, workspaceID, projectIDs...)
-			if err != nil {
-				return fmt.Errorf("failed to get projects: %w", err)
+			projectsLookup := make(map[int]string)
+			for wsID, ids := range projectIDs {
+				names, err := client.ProjectNames(ctx, wsID, ids...)
+				if err != nil {
+					return fmt.Errorf("failed to get projects: %w", err)
+				}
+				maps.Copy(projectsLookup, names)
 			}
 
 			out := cmd.OutOrStdout()

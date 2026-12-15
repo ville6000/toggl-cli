@@ -60,9 +60,7 @@ type ContinueService interface {
 // the entry being continued — its project id only exists there — falling back
 // to the configured workspace when the entry has none.
 func createTimeEntryFrom(ctx context.Context, e api.TimeEntryItem, client ContinueService, workspaceID int) (string, error) {
-	if e.WorkspaceID != 0 {
-		workspaceID = e.WorkspaceID
-	}
+	workspaceID = entryWorkspace(e, workspaceID)
 
 	timeEntry := api.NewTimeEntry(e.Description, workspaceID, e.ProjectID, e.Billable)
 	_, err := client.CreateTimeEntry(ctx, workspaceID, timeEntry)

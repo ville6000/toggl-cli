@@ -49,6 +49,17 @@ func readEntrySelector(cmd *cobra.Command) (entrySelector, error) {
 	return entrySelector{id: id, index: index}, nil
 }
 
+// entryWorkspace returns the workspace e lives in, or fallback (the configured
+// workspace) when it has none. Requests about an entry, and its project ID,
+// only work in the entry's own workspace.
+func entryWorkspace(e api.TimeEntryItem, fallback int) int {
+	if e.WorkspaceID != 0 {
+		return e.WorkspaceID
+	}
+
+	return fallback
+}
+
 // selectEntry returns the entry sel refers to. An ID is looked up directly, so
 // it also finds entries older than the recent list an index counts through.
 func selectEntry(ctx context.Context, client EntryLookup, sel entrySelector) (api.TimeEntryItem, error) {

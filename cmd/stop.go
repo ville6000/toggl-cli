@@ -35,12 +35,13 @@ func newStopCmd(v *viper.Viper) *cobra.Command {
 				return nil
 			}
 
-			stoppedEntry, err := client.StopTimeEntry(ctx, workspaceID, currentEntry.ID)
+			wsID := entryWorkspace(*currentEntry, workspaceID)
+			stoppedEntry, err := client.StopTimeEntry(ctx, wsID, currentEntry.ID)
 			if err != nil {
 				return fmt.Errorf("failed to stop time entry: %w", err)
 			}
 
-			projectsMap, err := client.ProjectNames(ctx, workspaceID, stoppedEntry.ProjectID)
+			projectsMap, err := client.ProjectNames(ctx, wsID, stoppedEntry.ProjectID)
 			if err != nil {
 				return fmt.Errorf("failed to get projects lookup map: %w", err)
 			}

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -186,6 +187,34 @@ func TestHistoryCommand_NamesProjectsMissingFromAStaleCache(t *testing.T) {
 	}
 	if !strings.Contains(out, "Brand New") {
 		t.Errorf("output missing the new project's name:\n%s", out)
+	}
+}
+
+// Entries from another workspace than the configured default get their project
+// names from that workspace's own project list.
+func TestHistoryCommand_NamesProjectsFromEveryWorkspace(t *testing.T) {
+	stub := newAPIStub(t)
+	v := setupCLITest(t, stub)
+
+	const otherWorkspace = 777
+	stub.stubProjects(api.Project{ID: 7, Name: "Alpha"})
+	stub.respond(http.MethodGet, fmt.Sprintf("/workspaces/%d/projects", otherWorkspace), http.StatusOK,
+		[]api.Project{{ID: 9, Name: "Beta"}})
+
+	other := utcEntry(2, time.Date(2024, 3, 4, 2, 0, 0, 0, time.UTC), 1800, "client call")
+	other.ProjectID = 9
+	other.WorkspaceID = otherWorkspace
+	stub.stubHistory(utcEntry(1, time.Date(2024, 3, 4, 1, 0, 0, 0, time.UTC), 3600, "review"), other)
+
+	out, _, err := executeCommand(t, v, "history", "--start", "2024-03-04", "--end", "2024-03-04")
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+
+	for _, want := range []string{"Alpha", "Beta"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing project name %q:\n%s", want, out)
+		}
 	}
 }
 
