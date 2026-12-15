@@ -131,6 +131,9 @@ func findProjectIDForEntry(ctx context.Context, v *viper.Viper, projectName stri
 	return projectID, projectName, nil
 }
 
+// findProjectNameFromConfig returns the project linked to currentPath or to
+// one of its parent directories. When linked directories nest, the deepest
+// one wins, so a subproject can be linked inside a broader one.
 func findProjectNameFromConfig(v *viper.Viper, currentPath string) (string, error) {
 	var projects map[string]ProjectConfig
 	err := v.UnmarshalKey("projects", &projects)
@@ -138,19 +141,28 @@ func findProjectNameFromConfig(v *viper.Viper, currentPath string) (string, erro
 		return "", fmt.Errorf("failed to unmarshal projects from config: %w", err)
 	}
 
+	const sep = string(filepath.Separator)
+	var found, foundDir string
 	for name, p := range projects {
-		if len(p.Paths) == 0 {
-			continue
-		}
-
 		for _, path := range p.Paths {
-			if path == currentPath || strings.HasPrefix(currentPath, path) {
-				return name, nil
+			// Compare whole path elements, so /code/alpha doesn't match /code/alpha-old.
+			dir := strings.TrimSuffix(path, sep)
+			if currentPath != dir && !strings.HasPrefix(currentPath, dir+sep) {
+				continue
+			}
+
+			// Map order is random: break ties by name to pick the same project every run.
+			if found == "" || len(dir) > len(foundDir) || (len(dir) == len(foundDir) && name < found) {
+				found, foundDir = name, dir
 			}
 		}
 	}
 
-	return "", fmt.Errorf("no matching project found for current path '%s'", currentPath)
+	if found == "" {
+		return "", fmt.Errorf("no matching project found for current path '%s'", currentPath)
+	}
+
+	return found, nil
 }
 
 // getDescription returns the description given on the command line, falling

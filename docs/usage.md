@@ -12,7 +12,9 @@ toggl-cli projects add-path Alpha
 ```
 
 From then on, `toggl-cli start` inside that directory (or any subdirectory)
-uses the Alpha project without `-p`. Without a description, `start` takes the
+uses the Alpha project without `-p`. Linked directories can nest: link
+`~/Code/alpha/docs` to another project and `start` there uses that one, as the
+deepest linked directory wins. Without a description, `start` takes the
 ticket number from the directory name, so starting a timer in
 `~/Code/alpha/ticket-1234` describes it as `1234`. See
 [Ticket numbers](configuration.md#ticket-numbers) to match your own ticket format.
