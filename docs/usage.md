@@ -19,6 +19,10 @@ ticket number from the directory name, so starting a timer in
 `~/Code/alpha/ticket-1234` describes it as `1234`. See
 [Ticket numbers](configuration.md#ticket-numbers) to match your own ticket format.
 
+A project whose name contains a `.` (such as `example.com`) can't be linked,
+because the config file uses `.` to separate keys. Start its timers with
+`toggl-cli start -p example.com` instead.
+
 ## History
 
 `toggl-cli history` shows today's time, summed by description and project.

@@ -932,3 +932,40 @@ func TestProjectsAddPathCommand_CreatesTheConfigFileWhenThereIsNone(t *testing.T
 		t.Errorf("config file permissions: got %#o, want 0600", perm)
 	}
 }
+
+// Viper splits config keys on ".", so a link for "example.com" would be saved
+// as nested keys that start never finds. add-path refuses it instead of
+// reporting a save that doesn't work.
+func TestProjectsAddPathCommand_RefusesProjectNamesWithADot(t *testing.T) {
+	stub := newAPIStub(t)
+	setupCLITest(t, stub)
+	v := viper.New()
+
+	configFile := filepath.Join(t.TempDir(), "config.yaml")
+	contents := fmt.Sprintf(
+		"toggl:\n  token: file-token\n  workspace_id: %d\n  base_url: %s\n",
+		testWorkspaceID, stub.server.URL,
+	)
+	if err := os.WriteFile(configFile, []byte(contents), 0o600); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+
+	t.Chdir(t.TempDir())
+	stub.stubProjects(api.Project{ID: 7, Name: "example.com"})
+
+	_, _, err := executeCommand(t, v, "projects", "add-path", "example.com", "--config", configFile)
+	if err == nil || !strings.Contains(err.Error(), "can't link project") {
+		t.Fatalf("expected a refusal for a dotted project name, got: %v", err)
+	}
+
+	if n := len(stub.requestsFor(http.MethodGet, fmt.Sprintf("/workspaces/%d/projects", testWorkspaceID))); n != 0 {
+		t.Errorf("command looked up the project (%d requests) before refusing it", n)
+	}
+	written, err := os.ReadFile(configFile) // #nosec G304 - path built from the test's own temp dir
+	if err != nil {
+		t.Fatalf("read config file: %v", err)
+	}
+	if string(written) != contents {
+		t.Errorf("config file changed:\n%s", written)
+	}
+}
