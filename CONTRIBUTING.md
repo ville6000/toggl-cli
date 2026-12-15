@@ -35,7 +35,9 @@ make check    # format, lint and test
 
 CI runs the build, the tests (with the race detector), golangci-lint and
 `goreleaser check` on every pull request, using the same tool versions as
-`mise.toml`. The build and lint jobs must pass before a pull request can merge.
+`mise.toml`. Go is the newest 1.26 patch release there, in CI and in release
+builds, so the standard library's security fixes land without a version bump.
+The build and lint jobs must pass before a pull request can merge.
 Run `make check` before pushing.
 
 The command tests in `cmd/e2e_*_test.go` run the whole CLI against local stub
