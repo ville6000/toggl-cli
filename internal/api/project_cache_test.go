@@ -3,7 +3,7 @@ package api
 import (
 	"encoding/json"
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -15,39 +15,10 @@ func newTestCache(t *testing.T) *ProjectCache {
 
 // ---------- Path ----------
 
-func TestPath_Deterministic(t *testing.T) {
+func TestPath_NamesTheFileAfterTheWorkspace(t *testing.T) {
 	cs := newTestCache(t)
-	p1, err1 := cs.Path(123)
-	p2, err2 := cs.Path(123)
-	if err1 != nil || err2 != nil {
-		t.Fatalf("Path errors: %v, %v", err1, err2)
-	}
-	if p1 != p2 {
-		t.Errorf("expected same path for same workspace, got %q and %q", p1, p2)
-	}
-}
-
-func TestPath_DifferentWorkspaces(t *testing.T) {
-	cs := newTestCache(t)
-	p1, _ := cs.Path(1)
-	p2, _ := cs.Path(2)
-	if p1 == p2 {
-		t.Error("different workspaces must produce different cache paths")
-	}
-}
-
-func TestPath_ContainsCacheDir(t *testing.T) {
-	cs := newTestCache(t)
-	path, err := cs.Path(10)
-	if err != nil {
-		t.Fatalf("Path: %v", err)
-	}
-	if len(path) == 0 {
-		t.Error("expected non-empty path")
-	}
-	// Path should be inside the configured cache dir.
-	if !strings.HasPrefix(path, cs.CacheDir) {
-		t.Errorf("path %q is not inside CacheDir %q", path, cs.CacheDir)
+	if got, want := cs.Path(10), filepath.Join(cs.CacheDir, "projects_10.json"); got != want {
+		t.Errorf("Path(10) = %q, want %q", got, want)
 	}
 }
 
@@ -153,10 +124,7 @@ func TestProjects_CacheExpired(t *testing.T) {
 	cs := newTestCache(t)
 	projects := []Project{{ID: 1, Name: "Stale"}}
 
-	cacheFile, err := cs.Path(42)
-	if err != nil {
-		t.Fatalf("Path: %v", err)
-	}
+	cacheFile := cs.Path(42)
 
 	expired := cachedProjects{
 		Timestamp: time.Now().Add(-25 * time.Hour),
@@ -179,10 +147,7 @@ func TestProjects_CacheJustUnderTTL(t *testing.T) {
 	cs := newTestCache(t)
 	projects := []Project{{ID: 1, Name: "Fresh"}}
 
-	cacheFile, err := cs.Path(7)
-	if err != nil {
-		t.Fatalf("Path: %v", err)
-	}
+	cacheFile := cs.Path(7)
 
 	// Just under 24 hours — should still be valid.
 	fresh := cachedProjects{
@@ -210,10 +175,7 @@ func TestProjects_CacheExactlyAtTTL(t *testing.T) {
 	cs := newTestCache(t)
 	projects := []Project{{ID: 1, Name: "Boundary"}}
 
-	cacheFile, err := cs.Path(8)
-	if err != nil {
-		t.Fatalf("Path: %v", err)
-	}
+	cacheFile := cs.Path(8)
 
 	// Exactly 24 hours ago — should be considered expired (>= 24h).
 	boundary := cachedProjects{
@@ -239,10 +201,7 @@ func TestProjects_CacheExactlyAtTTL(t *testing.T) {
 func TestProjects_CorruptedCacheFile(t *testing.T) {
 	cs := newTestCache(t)
 
-	cacheFile, err := cs.Path(55)
-	if err != nil {
-		t.Fatalf("Path: %v", err)
-	}
+	cacheFile := cs.Path(55)
 	if err := os.WriteFile(cacheFile, []byte("not valid json {{{{"), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}

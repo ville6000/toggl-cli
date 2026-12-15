@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,23 +38,13 @@ func NewProjectCache() (*ProjectCache, error) {
 }
 
 // Path returns the cache file for workspaceID.
-func (c *ProjectCache) Path(workspaceID int) (string, error) {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d", workspaceID))
-	hashStr := hex.EncodeToString(sum[:])
-
-	cacheFile := filepath.Join(c.CacheDir, fmt.Sprintf("projects_%s.json", hashStr))
-
-	return cacheFile, nil
+func (c *ProjectCache) Path(workspaceID int) string {
+	return filepath.Join(c.CacheDir, fmt.Sprintf("projects_%d.json", workspaceID))
 }
 
 // SaveProjects writes the projects for workspaceID to the cache, stamped with
 // the current time.
 func (c *ProjectCache) SaveProjects(workspaceID int, projects []Project) error {
-	cacheFile, err := c.Path(workspaceID)
-	if err != nil {
-		return err
-	}
-
 	cached := cachedProjects{
 		Timestamp: time.Now(),
 		Data:      projects,
@@ -67,18 +55,13 @@ func (c *ProjectCache) SaveProjects(workspaceID int, projects []Project) error {
 		return err
 	}
 
-	return os.WriteFile(cacheFile, content, 0o600)
+	return os.WriteFile(c.Path(workspaceID), content, 0o600)
 }
 
 // Projects returns the cached projects for workspaceID, or an error when there
 // is no cache file or it is 24 hours old or more.
 func (c *ProjectCache) Projects(workspaceID int) ([]Project, error) {
-	cacheFile, err := c.Path(workspaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	fileContent, err := os.ReadFile(cacheFile) // #nosec G304 -- path is built by Path inside CacheDir
+	fileContent, err := os.ReadFile(c.Path(workspaceID)) // #nosec G304 -- path is built by Path inside CacheDir
 	if err != nil {
 		return nil, err
 	}
