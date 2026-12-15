@@ -932,3 +932,23 @@ func TestProjectsAddPathCommand_CreatesTheConfigFileWhenThereIsNone(t *testing.T
 		t.Errorf("config file permissions: got %#o, want 0600", perm)
 	}
 }
+
+// The whole line must be a positive workspace ID: a typo must not be saved as
+// a different workspace, or as 0, which later reads as "not configured".
+func TestConfigCommand_RejectsAnInvalidWorkspaceID(t *testing.T) {
+	for _, workspace := range []string{"42 42", "4242x", "0", "-5", "abc"} {
+		t.Run(workspace, func(t *testing.T) {
+			v := setupCLITest(t, nil)
+
+			_, _, err := executeCommandWithInput(t, v, "my-token\n"+workspace+"\n\n", "config")
+			if err == nil || !strings.Contains(err.Error(), "invalid workspace ID") {
+				t.Fatalf("expected an invalid workspace ID error, got: %v", err)
+			}
+
+			configPath := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "toggl-cli", "config.yaml")
+			if _, err := os.Stat(configPath); err == nil {
+				t.Errorf("config file written despite the invalid workspace ID")
+			}
+		})
+	}
+}
