@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -26,6 +27,13 @@ func newProjectsAddPathCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			projectName := args[0]
+			// The link is saved under projects.<name>, and viper splits keys on
+			// ".", so example.com would be saved as nested keys start never finds.
+			if strings.Contains(projectName, ".") {
+				return fmt.Errorf("can't link project %q: a project name with a \".\" can't be saved in the config file; "+
+					"use 'toggl-cli start -p %s' for it instead", projectName, projectName)
+			}
+
 			currentPath, err := os.Getwd()
 			if err != nil {
 				return fmt.Errorf("failed to get current path: %w", err)
