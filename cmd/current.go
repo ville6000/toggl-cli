@@ -37,33 +37,30 @@ func newCurrentCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to get projects: %w", err)
 			}
 
-			return outputCurrentEntry(cmd.OutOrStdout(), currentEntry, projectsMap)
+			if currentEntry == nil || currentEntry.ID == 0 {
+				fmt.Fprintln(cmd.OutOrStdout(), "No current timer entry.")
+				return nil
+			}
+
+			outputEntry(cmd.OutOrStdout(), "Current timer entry", currentEntry, projectsMap)
+			return nil
 		},
 	}
 
 	return cmd
 }
 
-func outputCurrentEntry(out io.Writer, entry *api.TimeEntryItem, projectsMap map[int]string) error {
-	if entry == nil || entry.ID == 0 {
-		fmt.Fprintln(out, "No current timer entry.")
-		return nil
-	}
-
-	duration := int(time.Since(entry.Start).Seconds())
-	projectName := projectsMap[entry.ProjectID]
-
-	rows := [][]any{
-		{
-			entry.ID,
-			entry.Start.Format("02.01.2006 15:04"),
-			output.FormatDuration(duration),
-			entry.Description,
-			projectName,
-		},
-	}
-
+// outputEntry prints entry as a one-row table under title. A running entry
+// shows the time elapsed so far as its duration.
+func outputEntry(out io.Writer, title string, entry *api.TimeEntryItem, projectsMap map[int]string) {
 	headers := []any{"ID", "Started At", "Duration", "Description", "Project"}
-	output.RenderTable(out, "Current timer entry", headers, rows, nil)
-	return nil
+	rows := [][]any{{
+		entry.ID,
+		entry.Start.Format("02.01.2006 15:04"),
+		output.FormatDuration(entryDuration(*entry, time.Now())),
+		entry.Description,
+		projectsMap[entry.ProjectID],
+	}}
+
+	output.RenderTable(out, title, headers, rows, nil)
 }

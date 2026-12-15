@@ -95,12 +95,14 @@ func runStart(ctx context.Context, out, errOut io.Writer, client StartService, d
 		}
 	}
 
-	return outputCurrentEntry(out, &api.TimeEntryItem{
+	outputEntry(out, "Current timer entry", &api.TimeEntryItem{
 		ID:          createdEntry.ID,
 		Description: createdEntry.Description,
+		Duration:    createdEntry.Duration,
 		ProjectID:   createdEntry.ProjectID,
 		Start:       start,
 	}, projectsMap)
+	return nil
 }
 
 // findProjectIDForEntry resolves the project for the entry, returning both its
