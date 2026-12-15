@@ -55,7 +55,7 @@ func TestRunStart_Success(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := runStart(t.Context(), &buf, io.Discard, mock, "my task", 1, 7); err != nil {
+	if err := runStart(t.Context(), &buf, io.Discard, mock, "my task", 1, 7, time.UTC); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -73,7 +73,7 @@ func TestRunStart_CreateTimeEntryError(t *testing.T) {
 		createErr: errors.New("API unavailable"),
 	}
 
-	err := runStart(t.Context(), io.Discard, io.Discard, mock, "task", 1, 7)
+	err := runStart(t.Context(), io.Discard, io.Discard, mock, "task", 1, 7, time.UTC)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -94,7 +94,7 @@ func TestRunStart_GetProjectsMapError(t *testing.T) {
 	// Project lookup failure is non-fatal: entry was already created.
 	// The command should succeed and print a warning to stderr instead.
 	var buf, errBuf bytes.Buffer
-	if err := runStart(t.Context(), &buf, &errBuf, mock, "task", 1, 7); err != nil {
+	if err := runStart(t.Context(), &buf, &errBuf, mock, "task", 1, 7, time.UTC); err != nil {
 		t.Errorf("expected success despite projects lookup failure, got: %v", err)
 	}
 	out := buf.String()
@@ -121,7 +121,7 @@ func TestRunStart_InvalidStartTime(t *testing.T) {
 		projectsMap: map[int]string{},
 	}
 
-	err := runStart(t.Context(), io.Discard, io.Discard, mock, "task", 1, 7)
+	err := runStart(t.Context(), io.Discard, io.Discard, mock, "task", 1, 7, time.UTC)
 	if err == nil {
 		t.Fatal("expected error for invalid start time")
 	}
@@ -143,7 +143,7 @@ func TestRunStart_RFC3339NanoStartTime(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := runStart(t.Context(), &buf, io.Discard, mock, "work", 1, 0); err != nil {
+	if err := runStart(t.Context(), &buf, io.Discard, mock, "work", 1, 0, time.UTC); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 	out := buf.String()
@@ -163,14 +163,20 @@ func TestRunStart_OutputContainsStartTime(t *testing.T) {
 		projectsMap: map[int]string{},
 	}
 
+	tokyo, err := time.LoadLocation(testTimezone)
+	if err != nil {
+		t.Fatalf("load timezone: %v", err)
+	}
+
 	var buf bytes.Buffer
-	if err := runStart(t.Context(), &buf, io.Discard, mock, "work", 1, 0); err != nil {
+	if err := runStart(t.Context(), &buf, io.Discard, mock, "work", 1, 0, tokyo); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 	out := buf.String()
 
-	if !strings.Contains(out, "15.06.2024") {
-		t.Errorf("output missing formatted start date: %q", out)
+	// The API returns UTC; 09:30 UTC is 18:30 in Tokyo.
+	if !strings.Contains(out, "15.06.2024 18:30") {
+		t.Errorf("output missing start time in the configured timezone: %q", out)
 	}
 }
 

@@ -20,13 +20,19 @@ func TestCurrentCommand_RendersTheRunningEntry(t *testing.T) {
 	stub := newAPIStub(t)
 	v := setupCLITest(t, stub)
 
+	start := time.Now().Add(-15 * time.Minute).UTC()
+	tokyo, err := time.LoadLocation(testTimezone)
+	if err != nil {
+		t.Fatalf("load timezone: %v", err)
+	}
+
 	stub.stubProjects(api.Project{ID: 7, Name: "Alpha"})
 	stub.respond(http.MethodGet, "/me/time_entries/current", http.StatusOK, api.TimeEntryItem{
 		ID:          55,
 		Description: "writing tests",
 		ProjectID:   7,
 		WorkspaceID: testWorkspaceID,
-		Start:       time.Now().Add(-15 * time.Minute).UTC(),
+		Start:       start,
 	})
 
 	out, _, err := executeCommand(t, v, "current")
@@ -34,7 +40,9 @@ func TestCurrentCommand_RendersTheRunningEntry(t *testing.T) {
 		t.Fatalf("current: %v", err)
 	}
 
-	for _, want := range []string{"Current timer entry", "| ID ", "55", "writing tests", "Alpha"} {
+	// The start time is shown in the configured timezone, not UTC.
+	localStart := start.In(tokyo).Format("02.01.2006 15:04")
+	for _, want := range []string{"Current timer entry", "| ID ", "55", "writing tests", "Alpha", localStart} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
@@ -87,7 +95,8 @@ func TestStopCommand_StopsTheRunningEntry(t *testing.T) {
 	}
 
 	stub.onlyRequestFor(http.MethodPatch, stopPath)
-	for _, want := range []string{"Stopped timer entry", "01:00:00", "writing tests", "Alpha"} {
+	// 01:00 UTC is 10:00 in Tokyo.
+	for _, want := range []string{"Stopped timer entry", "04.03.2024 10:00", "01:00:00", "writing tests", "Alpha"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
@@ -385,8 +394,12 @@ func TestEditCommand_RecomputesDurationAroundANewStartTime(t *testing.T) {
 	if want := "2024-06-01T10:00:00Z"; *updated.Stop != want {
 		t.Errorf("stop: got %q, want %q", *updated.Stop, want)
 	}
-	if !strings.Contains(out, "Stopped timer entry") {
-		t.Errorf("unexpected output:\n%s", out)
+	// The table shows the new start as the user typed it, in their timezone,
+	// not as the UTC time the API returns (23:00 on the 31st).
+	for _, want := range []string{"Stopped timer entry", "01.06.2024 08:00"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
 	}
 }
 
