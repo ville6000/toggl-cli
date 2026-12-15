@@ -202,6 +202,48 @@ func TestFindProjectNameFromConfig_PrefixMatch(t *testing.T) {
 	}
 }
 
+func TestFindProjectNameFromConfig_SiblingWithSamePrefixDoesNotMatch(t *testing.T) {
+	v := viper.New()
+	v.Set("projects.alpha.paths", []string{"/work/alpha"})
+
+	if name, err := findProjectNameFromConfig(v, "/work/alpha-old/src"); err == nil {
+		t.Errorf("got %q, want no match for a sibling directory", name)
+	}
+}
+
+func TestFindProjectNameFromConfig_DeepestLinkedDirectoryWins(t *testing.T) {
+	// Projects come out of a map in random order, so repeat to catch a
+	// lookup that picks whichever comes first.
+	for range 20 {
+		v := viper.New()
+		v.Set("projects.outer.paths", []string{"/work"})
+		v.Set("projects.inner.paths", []string{"/work/inner"})
+
+		name, err := findProjectNameFromConfig(v, "/work/inner/src")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if name != "inner" {
+			t.Fatalf("got %q, want %q", name, "inner")
+		}
+	}
+}
+
+func TestFindProjectNameFromConfig_TrailingSeparatorInConfig(t *testing.T) {
+	v := viper.New()
+	v.Set("projects.myproject.paths", []string{"/work/myproject/"})
+
+	for _, path := range []string{"/work/myproject", "/work/myproject/subdir"} {
+		name, err := findProjectNameFromConfig(v, path)
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", path, err)
+		}
+		if name != "myproject" {
+			t.Errorf("%s: got %q, want %q", path, name, "myproject")
+		}
+	}
+}
+
 func TestFindProjectNameFromConfig_NoMatch(t *testing.T) {
 	v := viper.New()
 	v.Set("projects.myproject.paths", []string{"/work/myproject"})
