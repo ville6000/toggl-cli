@@ -56,6 +56,11 @@ func newStartCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to get project flag: %w", err)
 			}
 
+			location, err := config.Timezone(v)
+			if err != nil {
+				return err
+			}
+
 			client := newTogglClient(v, token)
 			projectID, resolvedProject, err := findProjectIDForEntry(cmd.Context(), v, projectName, client, workspaceID)
 			if err != nil {
@@ -63,7 +68,7 @@ func newStartCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			description := getDescription(v, cmd.ErrOrStderr(), args, resolvedProject)
-			return runStart(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), client, description, workspaceID, projectID)
+			return runStart(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), client, description, workspaceID, projectID, location)
 		},
 	}
 
@@ -72,7 +77,14 @@ func newStartCmd(v *viper.Viper) *cobra.Command {
 	return cmd
 }
 
-func runStart(ctx context.Context, out, errOut io.Writer, client StartService, description string, workspaceID, projectID int) error {
+func runStart(
+	ctx context.Context,
+	out, errOut io.Writer,
+	client StartService,
+	description string,
+	workspaceID, projectID int,
+	location *time.Location,
+) error {
 	timeEntry := api.NewTimeEntry(description, workspaceID, projectID, false)
 
 	createdEntry, err := client.CreateTimeEntry(ctx, workspaceID, timeEntry)
@@ -101,7 +113,7 @@ func runStart(ctx context.Context, out, errOut io.Writer, client StartService, d
 		Duration:    createdEntry.Duration,
 		ProjectID:   createdEntry.ProjectID,
 		Start:       start,
-	}, projectsMap)
+	}, projectsMap, location)
 	return nil
 }
 

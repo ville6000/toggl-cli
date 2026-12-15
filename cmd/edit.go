@@ -159,7 +159,7 @@ func runEdit(
 		title = "Stopped timer entry"
 	}
 
-	outputEntry(out, title, updatedEntry, projectsMap)
+	outputEntry(out, title, updatedEntry, projectsMap, location)
 	return nil
 }
 

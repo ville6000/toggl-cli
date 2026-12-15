@@ -21,6 +21,12 @@ func newStopCmd(v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("failed to get configuration: %w", err)
 			}
+
+			location, err := config.Timezone(v)
+			if err != nil {
+				return err
+			}
+
 			client := newTogglClient(v, token)
 			currentEntry, err := client.CurrentTimeEntry(ctx)
 			if err != nil {
@@ -43,7 +49,7 @@ func newStopCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to get projects lookup map: %w", err)
 			}
 
-			outputEntry(cmd.OutOrStdout(), "Stopped timer entry", stoppedEntry, projectsMap)
+			outputEntry(cmd.OutOrStdout(), "Stopped timer entry", stoppedEntry, projectsMap, location)
 			return nil
 		},
 	}
