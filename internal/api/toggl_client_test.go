@@ -1,9 +1,7 @@
 package api
 
 import (
-	"net/http"
 	"testing"
-	"time"
 )
 
 func TestNewClient_ReturnsNonNil(t *testing.T) {
@@ -78,22 +76,5 @@ func TestNewClient_DefaultsToTheTogglAPI(t *testing.T) {
 	}
 	if client.BaseURL != DefaultBaseURL {
 		t.Errorf("BaseURL: got %q, want %q", client.BaseURL, DefaultBaseURL)
-	}
-}
-
-func TestNewClient_WithHTTPClientAndCache(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	httpClient := &http.Client{Timeout: time.Second}
-	projectCache := &ProjectCache{CacheDir: t.TempDir()}
-
-	client := NewClient("tok", WithHTTPClient(httpClient), WithCache(projectCache))
-	if client == nil {
-		t.Fatal("NewClient returned nil")
-	}
-	if client.HTTPClient != httpClient {
-		t.Error("WithHTTPClient did not replace the HTTP client")
-	}
-	if client.Cache != projectCache {
-		t.Error("WithCache did not replace the cache")
 	}
 }

@@ -31,20 +31,6 @@ func WithBaseURL(baseURL string) ClientOption {
 	}
 }
 
-// WithHTTPClient replaces the HTTP client used for requests.
-func WithHTTPClient(httpClient *http.Client) ClientOption {
-	return func(c *Client) {
-		c.HTTPClient = httpClient
-	}
-}
-
-// WithCache replaces the project cache.
-func WithCache(projectCache *ProjectCache) ClientOption {
-	return func(c *Client) {
-		c.Cache = projectCache
-	}
-}
-
 // NewClient builds a Toggl API client. The project cache is best-effort: if
 // the cache directory is unavailable the client still works, it just refetches
 // projects on every call.
