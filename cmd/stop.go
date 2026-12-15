@@ -2,14 +2,11 @@ package cmd
 
 import (
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/ville6000/toggl-cli/internal/api"
 	"github.com/ville6000/toggl-cli/internal/config"
-	"github.com/ville6000/toggl-cli/internal/output"
 )
 
 func newStopCmd(v *viper.Viper) *cobra.Command {
@@ -46,26 +43,10 @@ func newStopCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to get projects lookup map: %w", err)
 			}
 
-			return outputStoppedTimeEntry(cmd.OutOrStdout(), stoppedEntry, projectsMap)
+			outputEntry(cmd.OutOrStdout(), "Stopped timer entry", stoppedEntry, projectsMap)
+			return nil
 		},
 	}
 
 	return cmd
-}
-
-func outputStoppedTimeEntry(out io.Writer, entry *api.TimeEntryItem, projectsMap map[int]string) error {
-	headers := []any{"ID", "Started At", "Duration", "Description", "Project"}
-	projectName := projectsMap[entry.ProjectID]
-	rows := [][]any{
-		{
-			entry.ID,
-			entry.Start.Format("02.01.2006 15:04"),
-			output.FormatDuration(entry.Duration),
-			entry.Description,
-			projectName,
-		},
-	}
-
-	output.RenderTable(out, "Stopped timer entry", headers, rows, nil)
-	return nil
 }

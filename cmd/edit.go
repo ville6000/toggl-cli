@@ -154,11 +154,13 @@ func runEdit(
 		projectsMap = nil
 	}
 
+	title := "Current timer entry"
 	if updatedEntry.Duration >= 0 {
-		return outputStoppedTimeEntry(out, updatedEntry, projectsMap)
+		title = "Stopped timer entry"
 	}
 
-	return outputCurrentEntry(out, updatedEntry, projectsMap)
+	outputEntry(out, title, updatedEntry, projectsMap)
+	return nil
 }
 
 // parseStartTime parses the --start flag in the given location. It accepts
