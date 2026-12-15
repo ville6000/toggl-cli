@@ -109,6 +109,65 @@ func TestStopCommand_NothingRunning(t *testing.T) {
 	}
 }
 
+func TestStopCommand_UsesTheWorkspaceOfTheRunningEntry(t *testing.T) {
+	stub := newAPIStub(t)
+	v := setupCLITest(t, stub)
+
+	// The timer runs in another workspace than the configured default; only
+	// that workspace can stop it, and only it lists the entry's project.
+	const otherWorkspace = 777
+	stopPath := fmt.Sprintf("/workspaces/%d/time_entries/55/stop", otherWorkspace)
+	running := api.TimeEntryItem{
+		ID:          55,
+		Description: "writing tests",
+		ProjectID:   9,
+		WorkspaceID: otherWorkspace,
+		Start:       time.Date(2024, 3, 4, 1, 0, 0, 0, time.UTC),
+	}
+	stopped := running
+	stopped.Duration = 3600
+
+	stub.respond(http.MethodGet, "/me/time_entries/current", http.StatusOK, running)
+	stub.respond(http.MethodPatch, stopPath, http.StatusOK, stopped)
+	stub.respond(http.MethodGet, fmt.Sprintf("/workspaces/%d/projects", otherWorkspace), http.StatusOK,
+		[]api.Project{{ID: 9, Name: "Beta"}})
+
+	out, _, err := executeCommand(t, v, "stop")
+	if err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+
+	stub.onlyRequestFor(http.MethodPatch, stopPath)
+	if !strings.Contains(out, "Beta") {
+		t.Errorf("output missing project name %q:\n%s", "Beta", out)
+	}
+}
+
+func TestCurrentCommand_NamesTheProjectFromTheEntrysWorkspace(t *testing.T) {
+	stub := newAPIStub(t)
+	v := setupCLITest(t, stub)
+
+	const otherWorkspace = 777
+	stub.respond(http.MethodGet, "/me/time_entries/current", http.StatusOK, api.TimeEntryItem{
+		ID:          55,
+		Description: "writing tests",
+		ProjectID:   9,
+		WorkspaceID: otherWorkspace,
+		Start:       time.Now().Add(-15 * time.Minute).UTC(),
+	})
+	stub.respond(http.MethodGet, fmt.Sprintf("/workspaces/%d/projects", otherWorkspace), http.StatusOK,
+		[]api.Project{{ID: 9, Name: "Beta"}})
+
+	out, _, err := executeCommand(t, v, "current")
+	if err != nil {
+		t.Fatalf("current: %v", err)
+	}
+
+	if !strings.Contains(out, "Beta") {
+		t.Errorf("output missing project name %q:\n%s", "Beta", out)
+	}
+}
+
 func TestStartCommand_CreatesAnEntryForTheNamedProject(t *testing.T) {
 	stub := newAPIStub(t)
 	v := setupCLITest(t, stub)
