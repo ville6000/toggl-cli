@@ -41,8 +41,6 @@ func newProjectsAddPathCmd(v *viper.Viper) *cobra.Command {
 				}
 			}
 
-			v.Set(fmt.Sprintf("projects.%s.id", projectName), projectID)
-
 			key := fmt.Sprintf("projects.%s.paths", projectName)
 			existingPaths := v.GetStringSlice(key)
 
@@ -50,16 +48,12 @@ func newProjectsAddPathCmd(v *viper.Viper) *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "Path already exists for this project.")
 				return nil
 			}
-			existingPaths = append(existingPaths, currentPath)
 
-			v.Set(key, existingPaths)
-
-			if err := v.WriteConfig(); err != nil {
+			if err := saveConfig(v.ConfigFileUsed(), map[string]any{
+				fmt.Sprintf("projects.%s.id", projectName): projectID,
+				key: append(existingPaths, currentPath),
+			}); err != nil {
 				return fmt.Errorf("error saving configuration: %w", err)
-			}
-
-			if err := restrictConfigFile(v.ConfigFileUsed()); err != nil {
-				return err
 			}
 
 			fmt.Fprintln(cmd.OutOrStdout(), "Configuration saved successfully!")

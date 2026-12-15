@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,7 +55,11 @@ func newConfigCmd(v *viper.Viper) *cobra.Command {
 				}
 			}
 
-			if err = writeConfig(v, token, workspaceID, tz); err != nil {
+			if err = saveConfig(v.ConfigFileUsed(), map[string]any{
+				"toggl.token":        token,
+				"toggl.workspace_id": workspaceID,
+				"toggl.timezone":     tz,
+			}); err != nil {
 				return fmt.Errorf("error saving configuration: %w", err)
 			}
 
@@ -93,43 +98,35 @@ func readSecret(out io.Writer, in io.Reader, reader *bufio.Reader) (string, erro
 	return strings.TrimSpace(line), nil
 }
 
-func writeConfig(v *viper.Viper, token string, workspaceID int, timezone string) error {
-	configPath, err := ConfigPath()
-	if err != nil {
-		return fmt.Errorf("failed to get config path: %w", err)
+// saveConfig sets values in the config file at path, the file the command
+// loaded (see loadConfig), creating the file and its directory when needed.
+//
+// It writes back only the file's own contents plus values. Writing the loaded
+// configuration instead would also save values from environment variables,
+// such as a token the user keeps out of files on purpose.
+func saveConfig(path string, values map[string]any) error {
+	file := viper.New()
+	file.SetConfigFile(path)
+	if err := file.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to read config file %s: %w", path, err)
+	}
+
+	for key, value := range values {
+		file.Set(key, value)
 	}
 
 	// The directory does not exist yet on a fresh install, and viper only
 	// creates the file. Keep it private: the file holds an API token.
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
-	v.SetConfigFile(configPath)
-
-	v.Set("toggl.token", token)
-	v.Set("toggl.workspace_id", workspaceID)
-	v.Set("toggl.timezone", timezone)
-
-	writeErr := v.WriteConfig()
-
-	if writeErr != nil {
-		if _, ok := errors.AsType[viper.ConfigFileNotFoundError](writeErr); !ok {
-			return writeErr
-		}
-
-		if err := v.SafeWriteConfig(); err != nil {
-			return fmt.Errorf("failed to create config file: %w", err)
-		}
+	if err := file.WriteConfig(); err != nil {
+		return err
 	}
 
-	return restrictConfigFile(configPath)
-}
-
-// restrictConfigFile makes the config file readable by its owner only. It holds
-// an API token, and viper writes files with the process umask, which can leave
-// them world-readable.
-func restrictConfigFile(path string) error {
+	// viper writes with the process umask, which can leave the file
+	// world-readable.
 	if err := os.Chmod(path, 0o600); err != nil {
 		return fmt.Errorf("failed to restrict config file permissions: %w", err)
 	}
